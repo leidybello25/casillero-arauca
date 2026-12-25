@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Casillero</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 15px; background: #f4f6f9; }
+    .card { background: #fff; padding: 15px; border-radius: 10px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.08); }
+    input, select, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 16px; }
+    button { background: #0d6efd; color: #fff; border: none; font-weight: bold; cursor: pointer; }
+    button:hover { opacity: 0.9; }
+    .btn-wa { background: #25D366; }
+    .btn-entregar { background: #198754; }
+    #reader { width: 100%; margin: 10px 0; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h3>📦 Registrar Paquete</h3>
+    <button onclick="iniciarEscaner()">📷 Escanear Guía (Cámara)</button>
+    <div id="reader"></div>
+    <input id="guia" placeholder="Número de guía / QR">
+    <input id="cliente" placeholder="Nombre del cliente">
+    <input id="tel" placeholder="WhatsApp (ej: 573001234567)">
+    <select id="tienda">
+      <option value="Shein">Shein</option>
+      <option value="Nueva Venta">Nueva Venta</option>
+      <option value="Amazon">Amazon</option>
+      <option value="Temu">Temu</option>
+      <option value="Otro">Otro</option>
+    </select>
+    <input id="valor" type="number" placeholder="Valor flete (COP)">
+    <input id="pagado" type="number" placeholder="Abono / Pagado (COP)">
+    <button onclick="guardarPaquete()">Guardar y Generar PIN</button>
+    <div id="resIngreso"></div>
+  </div>
+
+  <div class="card">
+    <h3>✅ Entregar Paquete</h3>
+    <input id="entGuia" placeholder="Número de guía">
+    <input id="entPin" type="number" placeholder="PIN de retiro del cliente">
+    <button class="btn-entregar" onclick="entregarPaquete()">Confirmar Entrega</button>
+  </div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbw9mVdzH9be4kDk0WoNGWEbQ_PFbDeSoj6eDGS9UZZ75E1UP56ce0iLVIw62qGnIJYWgQ/exec';
+
+let html5QrCode;
+
+function iniciarEscaner() {
+  if (!html5QrCode) {
+    html5QrCode = new Html5Qrcode("reader");
+  }
+  html5QrCode.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    (decodedText) => {
+      document.getElementById('guia').value = decodedText;
+      document.getElementById('entGuia').value = decodedText;
+      html5QrCode.stop().catch(() => {});
+    },
+    () => {}
+  ).catch(err => alert('Error de cámara: ' + err));
+}
+
+async function guardarPaquete() {
+  const payload = {
+    action: 'nuevoPaquete',
+    guia: document.getElementById('guia').value.trim(),
+    cliente: document.getElementById('cliente').value.trim(),
+    tel: document.getElementById('tel').value.trim(),
+    tienda: document.getElementById('tienda').value,
+    valor: document.getElementById('valor').value || 0,
+    pagado: document.getElementById('pagado').value || 0
+  };
+
+  if (!payload.guia || !payload.cliente) {
+    alert('Ingresa al menos la guía y el nombre del cliente.');
+    return;
+  }
+
+  document.getElementById('resIngreso').innerHTML = '<p>Guardando...</p>';
+
+  try {
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (data.ok) {
+      const msg = encodeURIComponent(`Hola ${payload.cliente}, llegó tu paquete de ${payload.tienda} (Guía: ${payload.guia}). Tu PIN de retiro es: *${data.pin}*.`);
+      document.getElementById('resIngreso').innerHTML = `
+        <p style="color: green;"><b>✅ Guardado. PIN: ${data.pin} (${data.estado})</b></p>
+        <a href="https://wa.me/${payload.tel}?text=${msg}" target="_blank">
+          <button class="btn-wa">Enviar PIN por WhatsApp</button>
+        </a>`;
+      document.getElementById('guia').value = '';
+      document.getElementById('cliente').value = '';
+      document.getElementById('tel').value = '';
+      document.getElementById('valor').value = '';
+      document.getElementById('pagado').value = '';
+    } else {
+      document.getElementById('resIngreso').innerHTML = `<p style="color: red;">Error: ${data.error || 'No se pudo guardar'}</p>`;
+    }
+  } catch (e) {
+    document.getElementById('resIngreso').innerHTML = '<p style="color: red;">Error de conexión con Google Sheets.</p>';
+  }
+}
+
+async function entregarPaquete() {
+  const payload = {
+    action: 'entregarPaquete',
+    guia: document.getElementById('entGuia').value.trim(),
+    pin: document.getElementById('entPin').value.trim()
+  };
+
+  if (!payload.guia || !payload.pin) {
+    alert('Ingresa la guía y el PIN del cliente.');
+    return;
+  }
+
+  try {
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (data.ok) {
+      alert('✅ Paquete entregado correctamente');
+      document.getElementById('entGuia').value = '';
+      document.getElementById('entPin').value = '';
+    } else {
+      alert('❌ Error: ' + data.error);
+    }
+  } catch (e) {
+    alert('Error de conexión con Google Sheets.');
+  }
+}
+</script>
+</body>
+</html>
