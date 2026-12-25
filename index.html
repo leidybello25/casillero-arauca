@@ -25,13 +25,18 @@
     <input id="guia" placeholder="Número de guía / QR">
     <input id="cliente" placeholder="Nombre del cliente">
     <input id="tel" placeholder="WhatsApp (ej: 573001234567)">
-    <select id="tienda">
-      <option value="Shein">Shein</option>
-      <option value="Nueva Venta">Nueva Venta</option>
-      <option value="Amazon">Amazon</option>
-      <option value="Temu">Temu</option>
-      <option value="Otro">Otro</option>
-    </select>
+    <input id="tienda" list="lista-tiendas" placeholder="Tienda / Transportadora">
+    <datalist id="lista-tiendas">
+      <option value="Shein">
+      <option value="Nueva Venta">
+      <option value="Interrapidísimo">
+      <option value="Servientrega">
+      <option value="Coordinadora">
+      <option value="Envía">
+      <option value="Mercado Libre">
+      <option value="Amazon">
+      <option value="Temu">
+    </datalist>
     <input id="valor" type="number" placeholder="Valor flete (COP)">
     <input id="pagado" type="number" placeholder="Abono / Pagado (COP)">
     <button onclick="guardarPaquete()">Guardar y Generar PIN</button>
@@ -72,7 +77,7 @@ async function guardarPaquete() {
     guia: document.getElementById('guia').value.trim(),
     cliente: document.getElementById('cliente').value.trim(),
     tel: document.getElementById('tel').value.trim(),
-    tienda: document.getElementById('tienda').value,
+    tienda: document.getElementById('tienda').value.trim() || 'Otro',
     valor: document.getElementById('valor').value || 0,
     pagado: document.getElementById('pagado').value || 0
   };
@@ -97,6 +102,7 @@ async function guardarPaquete() {
       document.getElementById('guia').value = '';
       document.getElementById('cliente').value = '';
       document.getElementById('tel').value = '';
+      document.getElementById('tienda').value = '';
       document.getElementById('valor').value = '';
       document.getElementById('pagado').value = '';
     } else {
