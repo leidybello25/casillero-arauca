@@ -6,14 +6,24 @@
   <title>Control de Casillero</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
-    body { font-family: sans-serif; margin: 0; padding: 15px; background: #f4f6f9; }
+    body { font-family: sans-serif; margin: 0; padding: 15px; background: #f4f6f9; color: #222; }
     .card { background: #fff; padding: 15px; border-radius: 10px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.08); }
+    h3 { margin-top: 0; }
     input, select, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 16px; }
     button { background: #0d6efd; color: #fff; border: none; font-weight: bold; cursor: pointer; }
     button:hover { opacity: 0.9; }
     .btn-wa { background: #25D366; }
     .btn-entregar { background: #198754; }
+    .btn-sec { background: #6c757d; }
     #reader { width: 100%; margin: 10px 0; }
+    .item { border-bottom: 1px solid #eee; padding: 10px 0; font-size: 14px; }
+    .item:last-child { border-bottom: none; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+    .b-pend { background: #ffe5e5; color: #c00; }
+    .b-pago { background: #e6f4ea; color: #137333; }
+    .b-ent { background: #e8eaed; color: #5f6368; }
+    .row-btns { display: flex; gap: 6px; margin-top: 6px; }
+    .row-btns button { margin: 0; padding: 6px; font-size: 13px; }
   </style>
 </head>
 <body>
@@ -25,18 +35,16 @@
     <input id="guia" placeholder="Número de guía / QR">
     <input id="cliente" placeholder="Nombre del cliente">
     <input id="tel" placeholder="WhatsApp (ej: 573001234567)">
-    <input id="tienda" list="lista-tiendas" placeholder="Tienda / Transportadora">
-    <datalist id="lista-tiendas">
-      <option value="Shein">
-      <option value="Nueva Venta">
-      <option value="Interrapidísimo">
-      <option value="Servientrega">
-      <option value="Coordinadora">
-      <option value="Envía">
-      <option value="Mercado Libre">
-      <option value="Amazon">
-      <option value="Temu">
-    </datalist>
+
+    <select id="categoria" onchange="actualizarOpciones()">
+      <option value="Revista">📖 Revista / Catálogo</option>
+      <option value="Agencia">🚚 Agencia de Envíos</option>
+      <option value="Tienda">🛒 Tienda Virtual</option>
+    </select>
+
+    <input id="tienda" list="lista-tiendas" placeholder="Selecciona o escribe el origen">
+    <datalist id="lista-tiendas"></datalist>
+
     <input id="valor" type="number" placeholder="Valor flete (COP)">
     <input id="pagado" type="number" placeholder="Abono / Pagado (COP)">
     <button onclick="guardarPaquete()">Guardar y Generar PIN</button>
@@ -50,10 +58,31 @@
     <button class="btn-entregar" onclick="entregarPaquete()">Confirmar Entrega</button>
   </div>
 
+  <div class="card">
+    <h3>📋 Paquetes en Bodega</h3>
+    <input id="buscar" oninput="renderLista()" placeholder="🔍 Buscar por cliente o guía...">
+    <button class="btn-sec" onclick="cargarPaquetes()">↻ Actualizar Lista</button>
+    <div id="listaPaquetes"><p>Cargando...</p></div>
+  </div>
+
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbw9mVdzH9be4kDk0WoNGWEbQ_PFbDeSoj6eDGS9UZZ75E1UP56ce0iLVIw62qGnIJYWgQ/exec';
 
+const OPCIONES_ORIGEN = {
+  Revista: ['Nueva Venta', 'Novaventa', 'Yanbal', 'Natura', 'Avon', 'Belcorp', 'Ésika', 'Leonisa', 'Marketing Personal'],
+  Agencia: ['Interrapidísimo', 'Servientrega', 'Coordinadora', 'Envía', 'TCC', 'Deprisa'],
+  Tienda: ['Shein', 'Temu', 'Amazon', 'Mercado Libre', 'AliExpress']
+};
+
 let html5QrCode;
+let paquetesCache = [];
+
+function actualizarOpciones() {
+  const cat = document.getElementById('categoria').value;
+  const dl = document.getElementById('lista-tiendas');
+  dl.innerHTML = OPCIONES_ORIGEN[cat].map(op => `<option value="${op}">`).join('');
+  document.getElementById('tienda').value = '';
+}
 
 function iniciarEscaner() {
   if (!html5QrCode) {
@@ -72,12 +101,14 @@ function iniciarEscaner() {
 }
 
 async function guardarPaquete() {
+  const cat = document.getElementById('categoria').value;
+  const origen = document.getElementById('tienda').value.trim() || 'Otro';
   const payload = {
     action: 'nuevoPaquete',
     guia: document.getElementById('guia').value.trim(),
     cliente: document.getElementById('cliente').value.trim(),
     tel: document.getElementById('tel').value.trim(),
-    tienda: document.getElementById('tienda').value.trim() || 'Otro',
+    tienda: `${cat}: ${origen}`,
     valor: document.getElementById('valor').value || 0,
     pagado: document.getElementById('pagado').value || 0
   };
@@ -105,6 +136,7 @@ async function guardarPaquete() {
       document.getElementById('tienda').value = '';
       document.getElementById('valor').value = '';
       document.getElementById('pagado').value = '';
+      cargarPaquetes();
     } else {
       document.getElementById('resIngreso').innerHTML = `<p style="color: red;">Error: ${data.error || 'No se pudo guardar'}</p>`;
     }
@@ -132,6 +164,7 @@ async function entregarPaquete() {
       alert('✅ Paquete entregado correctamente');
       document.getElementById('entGuia').value = '';
       document.getElementById('entPin').value = '';
+      cargarPaquetes();
     } else {
       alert('❌ Error: ' + data.error);
     }
@@ -139,6 +172,54 @@ async function entregarPaquete() {
     alert('Error de conexión con Google Sheets.');
   }
 }
+
+async function cargarPaquetes() {
+  const cont = document.getElementById('listaPaquetes');
+  try {
+    const res = await fetch(`${API_URL}?action=getPaquetes`);
+    const json = await res.json();
+    if (json.ok) {
+      paquetesCache = json.data || [];
+      renderLista();
+    } else {
+      cont.innerHTML = '<p>No se pudo cargar la lista.</p>';
+    }
+  } catch (e) {
+    cont.innerHTML = '<p>Error de conexión al cargar lista.</p>';
+  }
+}
+
+function renderLista() {
+  const q = document.getElementById('buscar').value.trim().toLowerCase();
+  const cont = document.getElementById('listaPaquetes');
+  const filtrados = paquetesCache.filter(p =>
+    String(p.cliente).toLowerCase().includes(q) ||
+    String(p.guia).toLowerCase().includes(q) ||
+    String(p.tienda).toLowerCase().includes(q)
+  );
+
+  if (filtrados.length === 0) {
+    cont.innerHTML = '<p>No hay paquetes que coincidan.</p>';
+    return;
+  }
+
+  cont.innerHTML = filtrados.map(p => {
+    const clase = p.estado === 'Entregado' ? 'b-ent' : (p.saldo > 0 ? 'b-pend' : 'b-pago');
+    return `
+      <div class="item">
+        <div><b>${p.cliente}</b> <span class="badge ${clase}">${p.estado}</span></div>
+        <div>Guía: ${p.guia} | ${p.tienda}</div>
+        <div>Valor: $${p.valor} | Saldo: <b>$${p.saldo}</b> | PIN: <b>${p.pin}</b></div>
+        ${p.estado !== 'Entregado' ? `
+          <div class="row-btns">
+            <button onclick="document.getElementById('entGuia').value='${p.guia}';window.scrollTo(0,400);">Cargar para entregar</button>
+          </div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+actualizarOpciones();
+cargarPaquetes();
 </script>
 </body>
 </html>
